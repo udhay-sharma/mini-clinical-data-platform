@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -363,8 +364,25 @@ export async function createApp({ dbPath, historyPath = DEFAULT_HISTORY_PATH }) 
   return { app, guard, close: () => { connection.closeSync(); instance.closeSync(); } };
 }
 
+// Ensure the React client is installed and built when client/dist is missing.
+function ensureClientBuilt() {
+  const clientDir = path.resolve('client');
+  const clientDist = path.join(clientDir, 'dist', 'index.html');
+  if (!fs.existsSync(clientDir) || fs.existsSync(clientDist)) return;
+
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  if (!fs.existsSync(path.join(clientDir, 'node_modules'))) {
+    console.log('Installing client dependencies...');
+    execSync(`${npmCmd} --prefix client install`, { stdio: 'inherit' });
+  }
+  console.log('Building client...');
+  execSync(`${npmCmd} --prefix client run build`, { stdio: 'inherit' });
+}
+
 async function main() {
   const { dataDir, dbPath, keyPath, historyPath, port, skipPipeline } = parseArgs(process.argv.slice(2));
+
+  ensureClientBuilt();
 
   if (!skipPipeline && dataDir) {
     console.log(`Running full pipeline from ${dataDir}...`);
