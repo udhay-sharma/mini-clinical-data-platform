@@ -1,0 +1,5 @@
+Id,BIRTHDATE,DEATHDATE,SSN,DRIVERS,PASSPORT,PREFIX,FIRST,LAST,SUFFIX,MAIDEN,MARITAL,RACE,ETHNICITY,GENDER,BIRTHPLACE,ADDRESS,CITY,STATE,COUNTY,ZIP,LAT,LON,HEALTHCARE_EXPENSES,HEALTHCARE_COVERAGE
+p-good-1,1975-06-15,,000-00-0001,,,,,TestOne,,,M,white,nonhispanic,F,Boston,1 Main St,Boston,MA,Suffolk,02101,42.3,-71.0,1000,500
+p-dead-1,1950-01-10,2020-05-01,000-00-0002,,,,,TestTwo,,,M,white,nonhispanic,M,Boston,2 Main St,Boston,MA,Suffolk,02101,42.3,-71.0,2000,1000
+p-conflict-1,1980-02-02,,000-00-0003,,,,,TestThree,,,M,white,nonhispanic,F,Boston,3 Main St,Boston,MA,Suffolk,02101,42.3,-71.0,500,250
+p-conflict-1,1981-03-03,,000-00-0003,,,,,TestThree,,,M,white,nonhispanic,F,Boston,3 Main St,Boston,MA,Suffolk,02101,42.3,-71.0,500,250

@@ -2,14 +2,14 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const Table = React.forwardRef(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto rounded-md border border-border bg-white">
-    <table ref={ref} className={cn('w-full caption-bottom text-sm text-left', className)} {...props} />
+  <div className="relative w-full overflow-auto rounded-lg border border-[#9DB0AD]/20 bg-[#07100F]/60">
+    <table ref={ref} className={cn('w-full caption-bottom text-base text-left', className)} {...props} />
   </div>
 ));
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn('bg-neutral-50 [&_tr]:border-b [&_tr]:border-border', className)} {...props} />
+  <thead ref={ref} className={cn('bg-[#132422]/80 [&_tr]:border-b [&_tr]:border-[#9DB0AD]/20', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -19,7 +19,7 @@ const TableBody = React.forwardRef(({ className, ...props }, ref) => (
 TableBody.displayName = 'TableBody';
 
 const TableRow = React.forwardRef(({ className, ...props }, ref) => (
-  <tr ref={ref} className={cn('border-b border-border/80 transition-colors hover:bg-neutral-50/80', className)} {...props} />
+  <tr ref={ref} className={cn('border-b border-[#9DB0AD]/12 transition-colors hover:bg-[#132422]/55', className)} {...props} />
 ));
 TableRow.displayName = 'TableRow';
 
@@ -27,7 +27,7 @@ const TableHead = React.forwardRef(({ className, ...props }, ref) => (
   <th
     ref={ref}
     className={cn(
-      'h-9 px-3.5 text-left align-middle text-[11px] font-semibold uppercase tracking-wide text-neutral-500',
+      'h-10 px-4 text-left align-middle text-xs font-semibold font-mono uppercase tracking-wider text-[#9DB0AD]',
       className
     )}
     {...props}
@@ -36,7 +36,7 @@ const TableHead = React.forwardRef(({ className, ...props }, ref) => (
 TableHead.displayName = 'TableHead';
 
 const TableCell = React.forwardRef(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn('px-3.5 py-2.5 align-middle text-sm text-neutral-800', className)} {...props} />
+  <td ref={ref} className={cn('px-4 py-3 align-middle text-sm text-[#F1F5F4]', className)} {...props} />
 ));
 TableCell.displayName = 'TableCell';
 

@@ -62,13 +62,60 @@ async function registerCleanHelpers(connection) {
     );
   `);
 
-  // Extract normalized lowercase generic drug name when identifiable (e.g. metformin).
+  // Normalize drug descriptions to generic ingredient names.
+  // Anything containing metformin stays exactly 'metformin'.
+  // For all other medications: lowercase, strip [brand], split combinations on '/',
+  // drop leading duration/volume, cut each part before its strength, strip dose-form words, rejoin.
   await connection.run(`
+    CREATE OR REPLACE MACRO _clean_drug_part(p) AS (
+      trim(regexp_replace(
+        regexp_replace(
+          regexp_replace(
+            regexp_replace(
+              regexp_replace(
+                trim(p),
+                '^[0-9]+(\\.[0-9]+)?\\s*(hr|hours?|ml|l|mg|mcg|g|unit|units|iu|actuat|%)\\s+',
+                '',
+                'i'
+              ),
+              '\\s+[0-9]+(\\.[0-9]+)?\\s*(mg|mcg|ug|g|kg|ml|l|unit|units|iu|meq|%|unt|hr|actuat)(/[a-z0-9]+)?.*$',
+              '',
+              'i'
+            ),
+            '\\b(oral|tablet|tablets|capsule|capsules|solution|suspension|injection|injectable|extended|release|delayed|chewable|cream|ointment|gel|patch|spray|inhaler|inhalation|syrup|powder|drop|drops|topical|intravenous|subcutaneous|intramuscular|nasal|ophthalmic|otic|rectal|vaginal|transdermal|film|coated|disintegrating|prefilled|syringe|cartridge|pen|vial|auto-injector|metered|dose|system|kit|pack|liquid|elixir|lotion|foam|suppository|lozenge|im|iv|sc|er|xr|xl|sr|dr|ir|cr|hcl|hydrochloride|sodium|potassium|calcium|magnesium|zinc|acetate|besylate|bromide|citrate|fumarate|hbr|maleate|mesylate|monohydrate|dihydrate|anhydrous|phosphate|propionate|succinate|sulfate|tartrate|tromethamine|dipropionate|valerate|furoate|liposomal|pegylated|human|recombinant)\\b',
+            '',
+            'gi'
+          ),
+          '[,();:]+',
+          ' ',
+          'g'
+        ),
+        '\\s+',
+        ' ',
+        'g'
+      ))
+    );
+
     CREATE OR REPLACE MACRO generic_drug_name(drug_desc) AS (
       CASE
         WHEN drug_desc IS NULL OR trim(drug_desc) = '' THEN NULL
         WHEN lower(drug_desc) LIKE '%metformin%' THEN 'metformin'
-        ELSE lower(trim(regexp_replace(drug_desc, '^[0-9]+\\s*(HR|hr|MG|mg|ML|ml)\\s+', '')))
+        ELSE NULLIF(
+          array_to_string(
+            list_filter(
+              list_transform(
+                string_split(
+                  regexp_replace(lower(drug_desc), '\\s*\\[[^\\]]*\\]', '', 'g'),
+                  ' / '
+                ),
+                lambda part: _clean_drug_part(part)
+              ),
+              lambda x: x <> ''
+            ),
+            ' / '
+          ),
+          ''
+        )
       END
     );
   `);
@@ -87,6 +134,7 @@ async function initAuditTables(connection) {
 
 async function cleanPatients(connection, todayIso) {
   // Classify each patient row once so every rejection gets a single deterministic primary reason.
+  // Non-identical rows sharing the same Id are ALL rejected as conflicting_patient_id.
   await connection.run(`
     CREATE OR REPLACE TEMP TABLE patients_flagged AS
     WITH parsed AS (
@@ -100,7 +148,11 @@ async function cleanPatients(connection, todayIso) {
         parse_cal_date("DEATHDATE") AS death_date,
         NULLIF("RACE", '') AS "RACE",
         NULLIF("ETHNICITY", '') AS "ETHNICITY",
-        NULLIF("GENDER", '') AS "GENDER"
+        NULLIF("GENDER", '') AS "GENDER",
+        CASE
+          WHEN is_raw_dup OR NULLIF("Id", '') IS NULL THEN 0
+          ELSE COUNT(*) FILTER (WHERE NOT is_raw_dup) OVER (PARTITION BY NULLIF("Id", ''))
+        END AS id_non_dup_count
       FROM raw_patients
     )
     SELECT
@@ -108,6 +160,7 @@ async function cleanPatients(connection, todayIso) {
       CASE
         WHEN is_raw_dup THEN 'exact_duplicate'
         WHEN "Id" IS NULL THEN 'blank_patient_id'
+        WHEN id_non_dup_count > 1 THEN 'conflicting_patient_id'
         WHEN birth_raw IS NULL OR birth_raw = '' THEN 'blank_birthdate'
         WHEN birth_date IS NULL THEN 'unparseable_birthdate'
         WHEN death_raw IS NOT NULL AND death_raw <> '' AND death_date IS NULL THEN 'unparseable_deathdate'
@@ -292,9 +345,16 @@ async function cleanObservations(connection, todayIso) {
         NULLIF(o."CODE", '') AS "CODE",
         NULLIF(o."DESCRIPTION", '') AS "DESCRIPTION",
         NULLIF(o."VALUE", '') AS "VALUE",
-        try_cast(NULLIF(o."VALUE", '') AS DOUBLE) AS value_num,
+        try_cast(NULLIF(o."VALUE", '') AS DOUBLE) AS raw_value_num,
+        (trim(o."CODE") = '4548-4' AND lower(trim(o."UNITS")) = 'mmol/mol' AND try_cast(NULLIF(o."VALUE", '') AS DOUBLE) IS NOT NULL) AS hba1c_converted_from_mmol_mol,
+        CASE
+          WHEN trim(o."CODE") = '4548-4' AND lower(trim(o."UNITS")) = 'mmol/mol' AND try_cast(NULLIF(o."VALUE", '') AS DOUBLE) IS NOT NULL
+            THEN round(try_cast(NULLIF(o."VALUE", '') AS DOUBLE) * 0.09148 + 2.152, 4)
+          ELSE try_cast(NULLIF(o."VALUE", '') AS DOUBLE)
+        END AS value_num,
         CASE
           WHEN o."UNITS" IS NULL OR trim(o."UNITS") = '' OR lower(trim(o."UNITS")) = 'null' THEN NULL
+          WHEN trim(o."CODE") = '4548-4' AND lower(trim(o."UNITS")) = 'mmol/mol' THEN '%'
           ${codeRelabelCases}
           ${aliasCases}
           ELSE trim(o."UNITS")
@@ -596,6 +656,10 @@ async function saveQualityTables(connection, loadedCounts) {
     connection,
     `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND null_string_unit_cleared;`
   );
+  const [hba1cConverted] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND hba1c_converted_from_mmol_mol;`
+  );
   const [metStopBeforeStart] = await queryRows(
     connection,
     `SELECT COUNT(*) AS cnt FROM medications_flagged WHERE reject_reason = 'stop_before_start' AND "DRUG_GENERIC" = 'metformin';`
@@ -618,6 +682,7 @@ async function saveQualityTables(connection, loadedCounts) {
     ['normalize', 'observations.csv', 'relabel_10834-0_g/L_to_g/dL', toNum(relabeled10834.cnt)],
     ['assumption', 'observations.csv', 'relabel_33914-3_mL/min_to_mL/min/{1.73_m2}', toNum(relabeled33914.cnt)],
     ['normalize', 'observations.csv', 'literal_null_unit_cleared', toNum(nullUnitCleared.cnt)],
+    ['normalize', 'observations.csv', 'convert_hba1c_mmol_mol_to_pct', toNum(hba1cConverted.cnt)],
   ];
   for (const [kind, file, rule, cnt] of notes) {
     await connection.run(

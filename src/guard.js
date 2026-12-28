@@ -96,9 +96,10 @@ export function createGuard(options = {}) {
       }
     }
 
-    // Rule 3: Allow repeating the exact same canonical query.
+    // Rule 3: Allow repeating the exact same canonical query ONLY if its patient set is identical.
+    // If the underlying set changed under the same key, run all checks again.
     const existing = history.find((entry) => entry.key === queryKey);
-    if (existing) {
+    if (existing && symmetricDifferenceSize(patientSet, existing.patientSet) === 0) {
       return { allowed: true, count };
     }
 

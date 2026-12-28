@@ -122,13 +122,15 @@ async function computeIndependentAnswer(dataDir) {
   const matched = new Set();
   await streamCsv(path.join(dataDir, 'observations.csv'), (get) => {
     if (get('CODE') !== '4548-4') return;
-    if (get('UNITS') !== '%') return;
+    const unit = get('UNITS').toLowerCase();
+    if (unit !== '%' && unit !== 'mmol/mol') return;
     const pid = get('PATIENT');
     const firstStart = eligible.get(pid);
     if (!firstStart) return;
     const obsDate = toCalDate(get('DATE'));
-    const val = Number(get('VALUE'));
-    if (!obsDate || !Number.isFinite(val)) return;
+    const rawVal = Number(get('VALUE'));
+    if (!obsDate || !Number.isFinite(rawVal)) return;
+    const val = unit === 'mmol/mol' ? rawVal * 0.09148 + 2.152 : rawVal;
     if (obsDate > firstStart && val > 5.7) matched.add(pid);
   });
 

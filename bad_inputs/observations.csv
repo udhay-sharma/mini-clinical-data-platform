@@ -1,0 +1,7 @@
+DATE,PATIENT,ENCOUNTER,CODE,DESCRIPTION,VALUE,UNITS,TYPE
+2020-03-01T00:00:00Z,p-good-1,e-1,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.8,%,numeric
+2020-03-01T00:00:00Z,p-good-1,e-1,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.8,%,numeric
+2020-03-10T00:00:00Z,p-good-1,e-1,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,48,mmol/mol,numeric
+2020-03-15T00:00:00Z,p-good-1,e-1,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.5,g/dL,numeric
+2020-03-20T00:00:00Z,p-good-1,e-1,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,pending,%,numeric
+2020-06-15T00:00:00Z,p-dead-1,e-3,2339-0,Glucose,110,mg/dL,numeric

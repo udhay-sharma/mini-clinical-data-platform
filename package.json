@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "profile": "node src/profile.js"
+    "profile": "node src/profile.js",
+    "test": "node tests/test_bad_inputs.js && node tests/test_api.js"
   },
   "dependencies": {
     "@duckdb/node-api": "^2.0.1-r.2",

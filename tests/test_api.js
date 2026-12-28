@@ -35,9 +35,15 @@ try {
   const q1 = guard.checkAndRecord('q:1', setOf(20, 1));
   assert.deepEqual(q1, { allowed: true, count: 20 });
 
-  // Exact same query repeated is allowed
+  // Exact same query repeated with identical patient set is allowed
   const q1Repeat = guard.checkAndRecord('q:1', setOf(20, 1));
   assert.deepEqual(q1Repeat, { allowed: true, count: 20 });
+
+  // Same query key repeated with a DIFFERENT patient set (symDiff=2) must be re-checked and refused
+  const q1Changed = guard.checkAndRecord('q:1', setOf(22, 1));
+  assert.equal(q1Changed.allowed, false);
+  assert.equal(q1Changed.status, 403);
+  assert.equal(q1Changed.reason, 'differencing_risk');
 
   // Differencing attack: symmetric difference = 2 (in 1..9) must be refused
   const qDiff = guard.checkAndRecord('q:diff', setOf(22, 1));
