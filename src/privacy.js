@@ -214,6 +214,21 @@ async function writeFreshPrivacyDb(srcConnection, freshDbPath) {
     FROM rejects;
   `);
 
+  const hasQuality = (await queryRows(srcConnection, `SHOW TABLES;`)).some((r) => r.name === 'quality_summary');
+  if (hasQuality) {
+    await srcConnection.run(`
+      CREATE TABLE out_db.quality_summary AS
+      SELECT file, loaded, kept, rejected FROM quality_summary;
+    `);
+  }
+  const hasNotes = (await queryRows(srcConnection, `SHOW TABLES;`)).some((r) => r.name === 'quality_notes');
+  if (hasNotes) {
+    await srcConnection.run(`
+      CREATE TABLE out_db.quality_notes AS
+      SELECT kind, file, rule, count FROM quality_notes;
+    `);
+  }
+
   await srcConnection.run(`CHECKPOINT out_db;`);
   await srcConnection.run(`DETACH out_db;`);
 }
@@ -230,6 +245,8 @@ async function dropPrePrivacyTables(srcConnection) {
     'clean_medications',
     'clean_observations',
     'rejects',
+    'quality_summary',
+    'quality_notes',
   ];
   for (const t of dropTables) {
     await srcConnection.run(`DROP TABLE IF EXISTS ${sqlIdent(t)};`);

@@ -542,8 +542,91 @@ async function printReport(connection, loadedCounts) {
   );
 }
 
-async function main() {
-  const { dataDir, dbPath } = parseArgs(process.argv.slice(2));
+async function saveQualityTables(connection, loadedCounts) {
+  await connection.run(`
+    CREATE OR REPLACE TABLE quality_summary (
+      file VARCHAR,
+      loaded BIGINT,
+      kept BIGINT,
+      rejected BIGINT
+    );
+  `);
+  const files = [
+    { name: 'patients.csv', key: 'patients', cleanTable: 'clean_patients' },
+    { name: 'conditions.csv', key: 'conditions', cleanTable: 'clean_conditions' },
+    { name: 'medications.csv', key: 'medications', cleanTable: 'clean_medications' },
+    { name: 'observations.csv', key: 'observations', cleanTable: 'clean_observations' },
+  ];
+  for (const f of files) {
+    const loaded = loadedCounts[f.key];
+    const kept = toNum((await queryRows(connection, `SELECT COUNT(*) AS cnt FROM ${f.cleanTable};`))[0].cnt);
+    const rejected = toNum(
+      (await queryRows(connection, `SELECT COUNT(*) AS cnt FROM rejects WHERE file = ${sqlLiteral(f.name)};`))[0].cnt
+    );
+    await connection.run(
+      `INSERT INTO quality_summary VALUES (${sqlLiteral(f.name)}, ${loaded}, ${kept}, ${rejected});`
+    );
+  }
+
+  const [condWarn] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM clean_conditions WHERE warn_stop_after_death;`
+  );
+  const [medWarn] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM clean_medications WHERE warn_stop_after_death;`
+  );
+  const [keptDeathCert] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM clean_observations WHERE kept_death_cert;`
+  );
+  const [unitAliased] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND unit_alias_applied;`
+  );
+  const [relabeled10834] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND relabeled_10834_0;`
+  );
+  const [relabeled33914] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND relabeled_33914_3;`
+  );
+  const [nullUnitCleared] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM observations_flagged WHERE reject_reason IS NULL AND null_string_unit_cleared;`
+  );
+  const [metStopBeforeStart] = await queryRows(
+    connection,
+    `SELECT COUNT(*) AS cnt FROM medications_flagged WHERE reject_reason = 'stop_before_start' AND "DRUG_GENERIC" = 'metformin';`
+  );
+
+  await connection.run(`
+    CREATE OR REPLACE TABLE quality_notes (
+      kind VARCHAR,
+      file VARCHAR,
+      rule VARCHAR,
+      count BIGINT
+    );
+  `);
+  const notes = [
+    ['detail', 'medications.csv', 'stop_before_start_metformin_only', toNum(metStopBeforeStart.cnt)],
+    ['warning', 'conditions.csv', 'stop_after_deathdate', toNum(condWarn.cnt)],
+    ['warning', 'medications.csv', 'stop_after_deathdate', toNum(medWarn.cnt)],
+    ['kept', 'observations.csv', 'death_certificate_after_deathdate_69453-9', toNum(keptDeathCert.cnt)],
+    ['normalize', 'observations.csv', 'unit_alias_[iU]/L_to_U/L', toNum(unitAliased.cnt)],
+    ['normalize', 'observations.csv', 'relabel_10834-0_g/L_to_g/dL', toNum(relabeled10834.cnt)],
+    ['assumption', 'observations.csv', 'relabel_33914-3_mL/min_to_mL/min/{1.73_m2}', toNum(relabeled33914.cnt)],
+    ['normalize', 'observations.csv', 'literal_null_unit_cleared', toNum(nullUnitCleared.cnt)],
+  ];
+  for (const [kind, file, rule, cnt] of notes) {
+    await connection.run(
+      `INSERT INTO quality_notes VALUES (${sqlLiteral(kind)}, ${sqlLiteral(file)}, ${sqlLiteral(rule)}, ${cnt});`
+    );
+  }
+}
+
+export async function runClean({ dataDir, dbPath, quiet = false }) {
   const todayIso = localTodayIso();
 
   const instance = await DuckDBInstance.create(dbPath);
@@ -551,18 +634,31 @@ async function main() {
   await registerCleanHelpers(connection);
   await initAuditTables(connection);
 
-  console.log(`Running Phase 2 ingest + clean (today = ${todayIso})`);
-  console.log(`Database: ${dbPath}`);
+  if (!quiet) {
+    console.log(`Running Phase 2 ingest + clean (today = ${todayIso})`);
+    console.log(`Database: ${dbPath}`);
+  }
 
   const loadedCounts = await ingestAll(connection, dataDir);
   await cleanPatients(connection, todayIso);
   await cleanConditions(connection, todayIso);
   await cleanMedications(connection, todayIso);
   await cleanObservations(connection, todayIso);
-  await printReport(connection, loadedCounts);
+  await saveQualityTables(connection, loadedCounts);
+  if (!quiet) {
+    await printReport(connection, loadedCounts);
+  }
+  connection.closeSync();
+  instance.closeSync();
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) ===
+    path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+if (isMain) {
+  runClean(parseArgs(process.argv.slice(2))).catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

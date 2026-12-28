@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node src/server.js",
     "profile": "node src/profile.js"
   },
   "dependencies": {
