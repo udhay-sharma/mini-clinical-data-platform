@@ -56,9 +56,18 @@ try {
   assert.equal(obsRows[1].UNITS, '%', 'Expected mmol/mol HbA1c to be normalized to %');
   assert.ok(Math.abs(obsRows[1].VALUE_NUM - (48 * 0.09148 + 2.152)) < 0.001, 'Expected accurate mmol/mol conversion');
 
+  // Verify a single-patient query against this temp DB is blocked by the guard (< 10).
+  const { createGuard } = await import('../src/guard.js');
+  const guard = createGuard({ minCellSize: 10, totalPatients: 2 });
+  const singleRes = guard.checkAndRecord('bad:single_patient', new Set(['only-one-patient']));
+  assert.equal(singleRes.allowed, false);
+  assert.equal(singleRes.status, 403);
+  assert.ok(!/\b1\b/.test(singleRes.error));
+  console.log('  - guard check | single-patient query blocked (HTTP 403)');
+
   conn.closeSync();
   instance.closeSync();
-  console.log('PASS: all bad-input cases rejected, conflicting patient rows rejected, mmol/mol converted, valid rows kept.');
+  console.log('PASS: all bad-input cases rejected, conflicting patient rows rejected, mmol/mol converted, single-patient query blocked.');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

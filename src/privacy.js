@@ -151,8 +151,6 @@ async function writeFreshPrivacyDb(srcConnection, freshDbPath) {
       mp.pseudo_id AS "PATIENT_ID",
       (p."BIRTHDATE" + mp.offset_days)::DATE AS "BIRTHDATE",
       CASE WHEN p."DEATHDATE" IS NULL THEN NULL ELSE (p."DEATHDATE" + mp.offset_days)::DATE END AS "DEATHDATE",
-      p."RACE",
-      p."ETHNICITY",
       p."GENDER",
       CASE
         WHEN fm.first_start IS NULL THEN NULL
@@ -185,8 +183,6 @@ async function writeFreshPrivacyDb(srcConnection, freshDbPath) {
       m."CODE",
       m."DESCRIPTION",
       m."DRUG_GENERIC",
-      m."REASONCODE",
-      m."REASONDESCRIPTION",
       m.warn_stop_after_death
     FROM clean_medications m
     JOIN tmp_patient_map mp ON m."PATIENT" = mp.raw_id;
